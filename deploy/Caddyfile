@@ -1,0 +1,48 @@
+# =============================================================================
+# Caddy reverse proxy (production).
+#
+# Single edge for the whole stack:
+#   - Next.js app           (everything else)        -> web:3000
+#   - FastAPI backend       (/api/*)                 -> backend:8000
+#   - PostHog ingestion     (/ingest/*)              -> *.posthog.com
+#
+# Proxying PostHog through our own domain means the browser only ever talks to
+# this origin, so ad blockers / Brave Shields can't block requests to
+# *.posthog.com.
+#
+# Site address is configurable via the SITE_ADDRESS env var:
+#   - ":80"          -> plain HTTP (default; good for local prod testing)
+#   - "example.com"  -> automatic HTTPS via Let's Encrypt
+# =============================================================================
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# --- PostHog reverse proxy ------------------------------------------------
+	# Static assets (array.js, recorder, etc.) are served from the assets host.
+	# Keep the /static path (only strip /ingest) so the upstream path matches.
+	handle /ingest/static/* {
+		uri strip_prefix /ingest
+		reverse_proxy https://us-assets.i.posthog.com {
+			header_up Host us-assets.i.posthog.com
+		}
+	}
+
+	# Event ingestion, /decide, /flags, etc.
+	handle /ingest/* {
+		uri strip_prefix /ingest
+		reverse_proxy https://us.i.posthog.com {
+			header_up Host us.i.posthog.com
+		}
+	}
+
+	# --- Backend API ----------------------------------------------------------
+	# FastAPI routes live at the root (e.g. /waitlist), so strip the /api prefix.
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# --- Next.js app (catch-all) ---------------------------------------------
+	handle {
+		reverse_proxy web:3000
+	}
+}

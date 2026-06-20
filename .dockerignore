@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+dist
+.next
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+env
+venv
+.env
+.DS_Store
