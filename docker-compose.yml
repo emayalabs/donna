@@ -14,6 +14,34 @@ services:
       start_period: 20s
     # No host port mapping — reachable only inside the compose network.
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # No host port mapping — internal only.
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: --config /etc/livekit/config.yaml
+    volumes:
+      - ./deploy/livekit.yaml:/etc/livekit/config.yaml:ro
+    environment:
+      - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    ports:
+      - "7880:7880" # WebSocket (workers + SDK clients)
+      - "7881:7881/tcp" # RTC TCP fallback
+      - "50100-50200:50100-50200/udp" # RTC UDP media
+    depends_on:
+      redis:
+        condition: service_healthy
+
   backend:
     build:
       context: .
@@ -26,6 +54,29 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+    ports:
+      - "8000:8000"
+    develop:
+      watch:
+        - action: sync
+          path: ./backend
+          target: /app/backend
+        - action: rebuild
+          path: ./requirements.txt
+          target: /app/requirements.txt
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    command: python -m backend.voice.worker dev
+    env_file: .env
+    environment:
+      - ENVIRONMENT=development
+      - LIVEKIT_URL=ws://livekit:7880
+    depends_on:
+      - livekit
     develop:
       watch:
         - action: sync
@@ -62,3 +113,4 @@ services:
 
 volumes:
   mongo_data:
+  redis_data:

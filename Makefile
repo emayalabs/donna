@@ -3,7 +3,8 @@
 install: install-backend install-frontend
 
 install-backend:
-	cd backend && pip3 install -r requirements.txt
+	python3 -m venv venv
+	. venv/bin/activate && pip3 install -r requirements.txt
 
 install-frontend:
 	cd frontend && npm install
@@ -28,8 +29,17 @@ run-prod:
 
 prod-down:
 	docker compose -f docker-compose.prod.yml down
-	
+
 rebuild-prod: build-prod run-prod
+
+run-ios:
+	cd mobile && npm run ios
+
+run-expo:
+	cd mobile && npm run start
+
+run-android:
+	cd mobile && npm run android
 
 clean:
 	rm -rf frontend/node_modules frontend/.next

@@ -42,6 +42,21 @@ class Settings(BaseSettings):
     allowed_hosts: str = "*"
     waitlist_rate_limit: str = "5/minute"
 
+    # LiveKit server
+    livekit_url: str = "ws://livekit:7880"
+    livekit_api_key: str = "devkey"
+    livekit_api_secret: str = "devpassword"
+
+    # Sarvam STT / TTS
+    sarvam_api_key: str = ""
+    sarvam_language: str = "hi-IN"
+    sarvam_speaker: str = "meera"
+
+    # LLM (OpenAI-compatible endpoint)
+    llm_api_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = "mistral"
+
     @property
     def is_production(self) -> bool:
         return self.environment.strip().lower() == "production"

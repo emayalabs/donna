@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend import database
 from backend.config import get_settings
 from backend.rate_limit import limiter
-from backend.routers import waitlist
+from backend.routers import voice, waitlist
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("donna")
@@ -94,6 +94,7 @@ async def unhandled_handler(request: Request, exc: Exception):
 
 # --- Routes ------------------------------------------------------------------
 app.include_router(waitlist.router)
+app.include_router(voice.router)
 
 
 @app.get("/")

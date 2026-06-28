@@ -1,0 +1,18 @@
+# LiveKit server configuration
+# Keys here must match LIVEKIT_API_KEY / LIVEKIT_API_SECRET in your .env.
+# For production: replace devkey/devpassword with strong random values.
+
+port: 7880
+log_level: info
+
+# API keys are loaded from the LIVEKIT_KEYS environment variable at runtime
+# (format: "api-key:api-secret"). Never hardcode secrets here.
+
+# Redis enables distributed multi-node mode.
+# Even with a single LiveKit node, keeping Redis here means you can scale
+# horizontally later without changing config.
+redis:
+  address: redis:6379
+
+rtc:
+  use_external_ip: false
