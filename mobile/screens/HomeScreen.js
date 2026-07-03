@@ -15,6 +15,7 @@ import { Track } from 'livekit-client';
 import {
   useVoiceAssistant,
   useLocalParticipant,
+  useRemoteParticipants,
   useTrackTranscription,
   useChat,
 } from '@livekit/react-native';
@@ -43,6 +44,7 @@ export default function HomeScreen() {
 
   const { state, agentTranscriptions } = useVoiceAssistant();
   const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
+  const remoteParticipants = useRemoteParticipants();
   const userTrackRef = microphoneTrack
     ? { participant: localParticipant, source: Track.Source.Microphone, publication: microphoneTrack }
     : undefined;
@@ -53,10 +55,9 @@ export default function HomeScreen() {
   const isSpeaking = state === 'speaking';
   const isListening = state === 'listening' && isMicrophoneEnabled;
 
-  // Unified, time-ordered transcript shared by both modes:
-  //  - agent speech (agentTranscriptions)
-  //  - user speech (local mic transcription)
-  //  - user typed chat (local chat messages; agent replies arrive as speech)
+  // Unified, time-ordered transcript shared by both modes.
+  // Voice mode: agentTranscriptions + userVoice
+  // Chat mode: agentChat (remote chatMessages) + userTyped (local chatMessages)
   const messages = useMemo(() => {
     const agentMsgs = agentTranscriptions.map((s) => ({
       id: `a-${s.id}`,
@@ -81,15 +82,38 @@ export default function HomeScreen() {
         isFinal: true,
         ts: m.timestamp,
       }));
-    return [...agentMsgs, ...userVoice, ...userTyped].sort((a, b) => a.ts - b.ts);
+    const agentChat = chatMessages
+      .filter((m) => !m.from?.isLocal)
+      .map((m) => ({
+        id: `d-${m.id}`,
+        text: m.message,
+        isUser: false,
+        isFinal: true,
+        ts: m.timestamp,
+      }));
+    return [...agentMsgs, ...userVoice, ...userTyped, ...agentChat].sort(
+      (a, b) => a.ts - b.ts
+    );
   }, [agentTranscriptions, userSegments, chatMessages]);
 
-  // Enable mic by default when in voice mode and connected.
+  // Sync mode → participant attribute (tells the backend) and mic state.
   useEffect(() => {
-    if (mode === 'voice' && localParticipant && state !== 'disconnected') {
-      localParticipant.setMicrophoneEnabled(true);
-    }
+    if (!localParticipant || state === 'disconnected') return;
+    localParticipant.setAttributes({ inputMode: mode }).catch((e) =>
+      console.warn('[Donna] setAttributes failed:', e)
+    );
+    localParticipant.setMicrophoneEnabled(mode === 'voice');
   }, [localParticipant, mode, state]);
+
+  // Sync mode → remote audio subscriptions (immediate audio mute/unmute).
+  useEffect(() => {
+    const subscribed = mode === 'voice';
+    remoteParticipants.forEach((participant) => {
+      participant.audioTrackPublications.forEach((publication) => {
+        publication.setSubscribed(subscribed);
+      });
+    });
+  }, [mode, remoteParticipants]);
 
   // Sync AI speaking state to context so TabBar can read it.
   useEffect(() => {

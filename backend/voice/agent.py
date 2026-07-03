@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterable
 
-from livekit.agents import Agent, AgentSession, AutoSubscribe, JobContext
+from livekit import rtc
+from livekit.agents import Agent, AgentSession, AutoSubscribe, JobContext, ModelSettings
 from livekit.plugins import openai, sarvam, silero
 
 from backend.config import get_settings
@@ -15,10 +17,29 @@ SYSTEM_PROMPT = (
     "Do not use markdown, bullet points, or any formatting in your replies."
 )
 
+_CHAT_TOPIC = "lk.chat"
+
 
 class DonnaAgent(Agent):
-    def __init__(self) -> None:
+    def __init__(self, room: rtc.Room) -> None:
         super().__init__(instructions=SYSTEM_PROMPT)
+        self._room = room
+        self._chat_mode = False
+
+    async def tts_node(
+        self, text: AsyncIterable[str], model_settings: ModelSettings
+    ):
+        if self._chat_mode:
+            chunks: list[str] = []
+            async for chunk in text:
+                chunks.append(chunk)
+            reply = "".join(chunks).strip()
+            if reply:
+                await self._room.local_participant.send_text(reply, topic=_CHAT_TOPIC)
+            return  # yield nothing — no audio in chat mode
+
+        async for frame in Agent.default.tts_node(self, text, model_settings):
+            yield frame
 
 
 async def entrypoint(ctx: JobContext) -> None:
@@ -68,6 +89,8 @@ async def entrypoint(ctx: JobContext) -> None:
         model=settings.sarvam_tts_model,
     )
 
+    donna = DonnaAgent(room=ctx.room)
+
     session = AgentSession(
         vad=vad,
         stt=stt_plugin,
@@ -79,8 +102,22 @@ async def entrypoint(ctx: JobContext) -> None:
     def on_session_error(error: Exception) -> None:
         logger.error("Agent session error: %s", error, exc_info=error)
 
+    @ctx.room.on("participant_attributes_changed")
+    def on_attributes_changed(
+        changed_attributes: dict[str, str], participant: rtc.Participant
+    ) -> None:
+        if "inputMode" not in changed_attributes:
+            return
+        mode = participant.attributes.get("inputMode", "voice")
+        logger.info(
+            "Input mode → '%s' (participant: %s)", mode, participant.identity
+        )
+        donna._chat_mode = mode == "chat"
+        if donna._chat_mode:
+            session.interrupt()
+
     logger.info("Starting agent session…")
-    await session.start(DonnaAgent(), room=ctx.room)
+    await session.start(donna, room=ctx.room)
     logger.info("Sending greeting…")
     await session.generate_reply(
         instructions="Greet the user warmly and offer your assistance."
