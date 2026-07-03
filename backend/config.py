@@ -50,7 +50,9 @@ class Settings(BaseSettings):
     # Sarvam STT / TTS
     sarvam_api_key: str = ""
     sarvam_language: str = "hi-IN"
-    sarvam_speaker: str = "meera"
+    sarvam_speaker: str = "pooja"
+    sarvam_stt_model: str = "saarika:v2.5"
+    sarvam_tts_model: str = "bulbul:v3"
 
     # LLM (OpenAI-compatible endpoint)
     llm_api_url: str = ""

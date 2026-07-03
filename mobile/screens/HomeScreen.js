@@ -210,9 +210,12 @@ export default function HomeScreen() {
                 color={isMicrophoneEnabled ? '#FFFFFF' : colors.neutralContent}
               />
             </TouchableOpacity>
-            {isListening ? (
-              <WaveformVisualizer isActive={true} trackRef={userTrackRef} />
-            ) : (
+            {/* Always mounted so useMultibandTrackVolume keeps its listener
+                registered even when the waveform isn't visible. */}
+            <View style={{ display: isListening ? 'flex' : 'none' }}>
+              <WaveformVisualizer isActive={isListening} trackRef={userTrackRef} />
+            </View>
+            {!isListening && (
               <Text style={[styles.micHint, { color: colors.neutralContent }]}>
                 {isMicrophoneEnabled ? 'Listening — tap to mute' : 'Muted — tap to speak'}
               </Text>

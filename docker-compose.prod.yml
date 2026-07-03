@@ -41,12 +41,19 @@ services:
     env_file: .env
     environment:
       - ENVIRONMENT=production
+      - PYTHONUNBUFFERED=1
     # Not published to the host — traffic flows through Caddy only.
     expose:
       - "8000"
     depends_on:
       mongo:
         condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "10"
+        tag: "donna-backend"
 
   worker:
     build:
@@ -58,8 +65,15 @@ services:
     env_file: .env
     environment:
       - ENVIRONMENT=production
+      - PYTHONUNBUFFERED=1
     depends_on:
       - livekit
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "10"
+        tag: "donna-worker"
 
   mongo:
     image: mongo:7

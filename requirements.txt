@@ -7,8 +7,8 @@ email-validator==2.2.0
 slowapi==0.1.9
 
 # Voice / LiveKit
-livekit-agents>=0.12.0
-livekit-plugins-openai>=0.10.0
-livekit-plugins-silero>=0.7.0
-livekit-api>=0.7.0
-httpx>=0.27.0
+livekit-agents[codecs,openai]>=1.6.4
+livekit-plugins-openai>=1.6.4
+livekit-plugins-silero>=1.6.4
+livekit-plugins-sarvam>=1.6.4
+livekit-api>=1.1.1

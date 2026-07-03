@@ -14,7 +14,10 @@ from backend.config import get_settings
 from backend.rate_limit import limiter
 from backend.routers import voice, waitlist
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s  %(name)-28s %(levelname)-8s %(message)s",
+)
 logger = logging.getLogger("donna")
 
 settings = get_settings()

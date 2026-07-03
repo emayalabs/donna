@@ -15,11 +15,22 @@ RUN npm run build
 # Stage 2: Backend Production
 FROM python:3.11-slim AS backend
 WORKDIR /app
+# Flush stdout/stderr immediately so logs appear in `docker logs` without delay.
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./backend/
 EXPOSE 8000
-CMD ["gunicorn", "backend.main:app", "-w", "4", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000"]
+# --access-logfile - → HTTP access log to stdout
+# --error-logfile -  → gunicorn errors to stderr
+# --log-level info   → application + access logs at INFO
+CMD ["gunicorn", "backend.main:app", \
+     "-w", "4", "-k", "uvicorn.workers.UvicornWorker", \
+     "--bind", "0.0.0.0:8000", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-", \
+     "--log-level", "info"]
 
 # Stage 3: Frontend Development (Next dev server)
 FROM node:20-alpine AS frontend

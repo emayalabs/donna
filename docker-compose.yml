@@ -48,14 +48,22 @@ services:
       dockerfile: Dockerfile
       target: backend
     command: uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+             --log-level info --access-log
     env_file: .env
     environment:
       - ENVIRONMENT=development
+      - PYTHONUNBUFFERED=1
     depends_on:
       mongo:
         condition: service_healthy
     ports:
       - "8000:8000"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        tag: "donna-backend"
     develop:
       watch:
         - action: sync
@@ -75,8 +83,15 @@ services:
     environment:
       - ENVIRONMENT=development
       - LIVEKIT_URL=ws://livekit:7880
+      - PYTHONUNBUFFERED=1
     depends_on:
       - livekit
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        tag: "donna-worker"
     develop:
       watch:
         - action: sync

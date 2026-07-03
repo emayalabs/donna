@@ -12,7 +12,7 @@ import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { LiveKitRoom, AudioSession } from "@livekit/react-native";
+import { LiveKitRoom } from "@livekit/react-native";
 
 // App Context and Providers
 import { AppProvider, useApp } from "./context/AppContext";
@@ -32,17 +32,16 @@ function AppContent() {
   const [token, setToken] = useState(null);
   const [connectError, setConnectError] = useState(null);
 
-  // Manage the audio session for the lifetime of the app.
+  // Audio session lifecycle is managed automatically by registerGlobals()
+  // (called in index.js), which sets up setupIOSAudioManagement(). Calling
+  // startAudioSession() manually here races with that and starts the session
+  // before the iOS audio category is configured, causing AURemoteIO -10851.
   useEffect(() => {
     let active = true;
-    AudioSession.startAudioSession();
     fetchToken()
       .then((t) => active && setToken(t))
       .catch((err) => active && setConnectError(err.message));
-    return () => {
-      active = false;
-      AudioSession.stopAudioSession();
-    };
+    return () => { active = false; };
   }, []);
 
   return (
@@ -81,6 +80,9 @@ function AppContent() {
           audio={true}
           video={false}
           style={styles.room}
+          onConnected={() => console.log('[Donna] LiveKit room connected ✓')}
+          onDisconnected={(reason) => console.log('[Donna] LiveKit room disconnected:', reason)}
+          onError={(err) => console.error('[Donna] LiveKit room error:', err?.message ?? err)}
         >
           <Tab.Navigator
             tabBar={(props) => <TabBar {...props} />}
