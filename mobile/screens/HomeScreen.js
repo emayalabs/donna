@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -9,51 +9,57 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Track } from 'livekit-client';
+} from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Track } from "livekit-client";
 import {
   useVoiceAssistant,
   useLocalParticipant,
   useRemoteParticipants,
   useTrackTranscription,
   useChat,
-} from '@livekit/react-native';
-import { useApp } from '../context/AppContext';
-import ModeToggle from '../components/ModeToggle';
-import ChatPanel from '../components/ChatPanel';
-import WaveformVisualizer from '../components/WaveformVisualizer';
+} from "@livekit/react-native";
+import { useApp } from "../context/AppContext";
+import ModeToggle from "../components/ModeToggle";
+import ChatPanel from "../components/ChatPanel";
+import WaveformVisualizer from "../components/WaveformVisualizer";
 
 // Map LiveKit AgentState -> status pill copy.
 const STATE_LABEL = {
-  disconnected: 'OFFLINE',
-  connecting: 'CONNECTING',
-  initializing: 'CONNECTING',
-  listening: 'LISTENING',
-  thinking: 'THINKING',
-  speaking: 'DONNA SPEAKING',
+  disconnected: "OFFLINE",
+  connecting: "CONNECTING",
+  initializing: "CONNECTING",
+  listening: "LISTENING",
+  thinking: "THINKING",
+  speaking: "DONNA SPEAKING",
 };
 
 export default function HomeScreen() {
   const { colors, setIsAISpeaking } = useApp();
-  const [mode, setMode] = useState('voice');
-  const [draft, setDraft] = useState('');
+  const [mode, setMode] = useState("voice");
+  const [draft, setDraft] = useState("");
+  const [micOn, setMicOn] = useState(false);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const { state, agentTranscriptions } = useVoiceAssistant();
-  const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, microphoneTrack } =
+    useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
   const userTrackRef = microphoneTrack
-    ? { participant: localParticipant, source: Track.Source.Microphone, publication: microphoneTrack }
+    ? {
+        participant: localParticipant,
+        source: Track.Source.Microphone,
+        publication: microphoneTrack,
+      }
     : undefined;
   const { segments: userSegments } = useTrackTranscription(userTrackRef);
   const { chatMessages, send, isSending } = useChat();
 
-  const status = STATE_LABEL[state] || 'CONNECTING';
-  const isSpeaking = state === 'speaking';
-  const isListening = state === 'listening' && isMicrophoneEnabled;
+  const status = STATE_LABEL[state] || "CONNECTING";
+  const isSpeaking = state === "speaking";
+  const isListening = state === "listening" && isMicrophoneEnabled;
 
   // Unified, time-ordered transcript shared by both modes.
   // Voice mode: agentTranscriptions + userVoice
@@ -92,22 +98,33 @@ export default function HomeScreen() {
         ts: m.timestamp,
       }));
     return [...agentMsgs, ...userVoice, ...userTyped, ...agentChat].sort(
-      (a, b) => a.ts - b.ts
+      (a, b) => a.ts - b.ts,
     );
   }, [agentTranscriptions, userSegments, chatMessages]);
 
   // Sync mode → participant attribute (tells the backend) and mic state.
+  // Mic is never auto-enabled — user must tap the button. Only auto-disable on chat.
   useEffect(() => {
-    if (!localParticipant || state === 'disconnected') return;
-    localParticipant.setAttributes({ inputMode: mode }).catch((e) =>
-      console.warn('[Donna] setAttributes failed:', e)
-    );
-    localParticipant.setMicrophoneEnabled(mode === 'voice');
+    if (!localParticipant || state === "disconnected") return;
+    localParticipant
+      .setAttributes({ inputMode: mode })
+      .catch((e) => console.warn("[Donna] setAttributes failed:", e));
+
+    if (mode === "chat") {
+      setMicOn(false);
+    }
   }, [localParticipant, mode, state]);
+
+  // Single source of truth for mic intent: keep the real mic mirroring
+  // `micOn`, re-asserting on reconnect/re-publish so it can never drift live.
+  useEffect(() => {
+    if (!localParticipant || state === "disconnected") return;
+    localParticipant.setMicrophoneEnabled(micOn);
+  }, [localParticipant, micOn, state]);
 
   // Sync mode → remote audio subscriptions (immediate audio mute/unmute).
   useEffect(() => {
-    const subscribed = mode === 'voice';
+    const subscribed = mode === "voice";
     remoteParticipants.forEach((participant) => {
       participant.audioTrackPublications.forEach((publication) => {
         publication.setSubscribed(subscribed);
@@ -117,7 +134,7 @@ export default function HomeScreen() {
 
   // Sync AI speaking state to context so TabBar can read it.
   useEffect(() => {
-    setIsAISpeaking(state === 'speaking');
+    setIsAISpeaking(state === "speaking");
   }, [state, setIsAISpeaking]);
 
   // Clear on unmount to avoid stale glow.
@@ -127,14 +144,26 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!isSpeaking) {
       pulseAnim.stopAnimation();
-      Animated.timing(pulseAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+      Animated.timing(pulseAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
       return;
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.25, duration: 1500, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 1500, useNativeDriver: true }),
-      ])
+        Animated.timing(pulseAnim, {
+          toValue: 1.25,
+          duration: 1500,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1500,
+          useNativeDriver: true,
+        }),
+      ]),
     );
     loop.start();
     return () => loop.stop();
@@ -144,22 +173,30 @@ export default function HomeScreen() {
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(fadeAnim, { toValue: 0.4, duration: 1000, useNativeDriver: true }),
-        Animated.timing(fadeAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      ])
+        Animated.timing(fadeAnim, {
+          toValue: 0.4,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ]),
     );
     loop.start();
     return () => loop.stop();
   }, []);
 
   const toggleMic = () => {
-    localParticipant?.setMicrophoneEnabled(!isMicrophoneEnabled);
+    setMicOn((v) => !v);
   };
 
   const handleSend = async () => {
     const text = draft.trim();
     if (!text || isSending) return;
-    setDraft('');
+    setDraft("");
     try {
       await send(text);
     } catch (e) {
@@ -174,14 +211,17 @@ export default function HomeScreen() {
         <ModeToggle value={mode} onChange={setMode} />
       </View>
 
-      {mode === 'voice' ? (
+      {mode === "voice" ? (
         <>
           <View style={styles.voiceHeader}>
             <View style={styles.orbContainer}>
               <Animated.View
                 style={[
                   styles.orbPulseRing,
-                  { transform: [{ scale: pulseAnim }], backgroundColor: colors.primary },
+                  {
+                    transform: [{ scale: pulseAnim }],
+                    backgroundColor: colors.primary,
+                  },
                 ]}
               />
               <View
@@ -195,20 +235,31 @@ export default function HomeScreen() {
                   },
                 ]}
               >
-                <Image source={require('../assets/donna_square.png')} style={styles.logoImage} />
+                <Image
+                  source={require("../assets/donna_square.png")}
+                  style={styles.logoImage}
+                />
               </View>
             </View>
 
             <View
               style={[
                 styles.statusPill,
-                { backgroundColor: `${colors.primary}15`, borderColor: `${colors.primary}40` },
+                {
+                  backgroundColor: `${colors.primary}15`,
+                  borderColor: `${colors.primary}40`,
+                },
               ]}
             >
               <Animated.View
-                style={[styles.statusDot, { opacity: fadeAnim, backgroundColor: colors.primary }]}
+                style={[
+                  styles.statusDot,
+                  { opacity: fadeAnim, backgroundColor: colors.primary },
+                ]}
               />
-              <Text style={[styles.statusText, { color: colors.primary }]}>{status}</Text>
+              <Text style={[styles.statusText, { color: colors.primary }]}>
+                {status}
+              </Text>
             </View>
           </View>
 
@@ -221,7 +272,9 @@ export default function HomeScreen() {
               style={[
                 styles.micButton,
                 {
-                  backgroundColor: isMicrophoneEnabled ? colors.primary : colors.base300,
+                  backgroundColor: isMicrophoneEnabled
+                    ? colors.primary
+                    : colors.base300,
                   shadowColor: colors.primary,
                 },
               ]}
@@ -229,19 +282,24 @@ export default function HomeScreen() {
               onPress={toggleMic}
             >
               <Ionicons
-                name={isMicrophoneEnabled ? 'mic' : 'mic-off'}
+                name={isMicrophoneEnabled ? "mic" : "mic-off"}
                 size={30}
-                color={isMicrophoneEnabled ? '#FFFFFF' : colors.neutralContent}
+                color={isMicrophoneEnabled ? "#FFFFFF" : colors.neutralContent}
               />
             </TouchableOpacity>
             {/* Always mounted so useMultibandTrackVolume keeps its listener
                 registered even when the waveform isn't visible. */}
-            <View style={{ display: isListening ? 'flex' : 'none' }}>
-              <WaveformVisualizer isActive={isListening} trackRef={userTrackRef} />
+            <View style={{ display: isListening ? "flex" : "none" }}>
+              <WaveformVisualizer
+                isActive={isListening}
+                trackRef={userTrackRef}
+              />
             </View>
             {!isListening && (
               <Text style={[styles.micHint, { color: colors.neutralContent }]}>
-                {isMicrophoneEnabled ? 'Listening — tap to mute' : 'Muted — tap to speak'}
+                {isMicrophoneEnabled
+                  ? "Listening — tap to mute"
+                  : "Muted — tap to speak"}
               </Text>
             )}
           </View>
@@ -249,18 +307,24 @@ export default function HomeScreen() {
       ) : (
         <KeyboardAvoidingView
           style={styles.chatMode}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
         >
           <ChatPanel messages={messages} />
           <View
             style={[
               styles.inputRow,
-              { backgroundColor: colors.base200, borderTopColor: colors.cardBorder },
+              {
+                backgroundColor: colors.base200,
+                borderTopColor: colors.cardBorder,
+              },
             ]}
           >
             <TextInput
-              style={[styles.input, { backgroundColor: colors.base300, color: colors.baseContent }]}
+              style={[
+                styles.input,
+                { backgroundColor: colors.base300, color: colors.baseContent },
+              ]}
               placeholder="Message Donna…"
               placeholderTextColor={colors.neutralContent}
               value={draft}
@@ -272,7 +336,11 @@ export default function HomeScreen() {
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                { backgroundColor: draft.trim() ? colors.primary : colors.base300 },
+                {
+                  backgroundColor: draft.trim()
+                    ? colors.primary
+                    : colors.base300,
+                },
               ]}
               activeOpacity={0.85}
               onPress={handleSend}
@@ -294,22 +362,22 @@ const styles = StyleSheet.create({
   toggleRow: {
     paddingTop: 16,
     paddingBottom: 8,
-    alignItems: 'center',
+    alignItems: "center",
   },
   voiceHeader: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingTop: 8,
   },
   orbContainer: {
-    position: 'relative',
+    position: "relative",
     width: 120,
     height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 16,
   },
   orbPulseRing: {
-    position: 'absolute',
+    position: "absolute",
     width: 120,
     height: 120,
     borderRadius: 60,
@@ -319,21 +387,21 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
     elevation: 8,
   },
   logoImage: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
     borderRadius: 42,
   },
   statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
     borderRadius: 20,
     paddingVertical: 6,
@@ -347,7 +415,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: "700",
     letterSpacing: 1.5,
   },
   transcript: {
@@ -355,15 +423,15 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   micRow: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: 12,
   },
   micButton: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
@@ -372,14 +440,14 @@ const styles = StyleSheet.create({
   },
   micHint: {
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   chatMode: {
     flex: 1,
   },
   inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    flexDirection: "row",
+    alignItems: "flex-end",
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
@@ -399,7 +467,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
