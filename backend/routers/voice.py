@@ -1,21 +1,24 @@
-from __future__ import annotations
-
 import logging
+from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from livekit.api import AccessToken, VideoGrants
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.config import get_settings
+from backend.rate_limit import limiter, voice_token_rate_limit
 
 logger = logging.getLogger("donna.voice")
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
+# Charset + length bounds: prevents oversized JWTs and confusing identities.
+_NAME_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+
 
 class TokenRequest(BaseModel):
-    room: str
-    identity: str
+    room: str = Field(pattern=_NAME_PATTERN)
+    identity: str = Field(pattern=_NAME_PATTERN)
 
 
 class TokenResponse(BaseModel):
@@ -24,8 +27,11 @@ class TokenResponse(BaseModel):
 
 
 @router.post("/token", response_model=TokenResponse)
-async def get_voice_token(payload: TokenRequest) -> TokenResponse:
-    """Issue a LiveKit JWT so a client can join a voice room."""
+@limiter.limit(voice_token_rate_limit)
+async def get_voice_token(
+    request: Request, response: Response, payload: TokenRequest
+) -> TokenResponse:
+    """Issue a short-lived LiveKit JWT so a client can join a voice room."""
     settings = get_settings()
 
     if not settings.livekit_api_key or not settings.livekit_api_secret:
@@ -41,7 +47,17 @@ async def get_voice_token(payload: TokenRequest) -> TokenResponse:
         )
         .with_identity(payload.identity)
         .with_name(payload.identity)
-        .with_grants(VideoGrants(room_join=True, room=payload.room))
+        .with_grants(
+            VideoGrants(
+                room_join=True,
+                room=payload.room,
+                can_publish=True,
+                can_subscribe=True,
+                can_publish_data=True,
+                can_update_own_metadata=True,
+            )
+        )
+        .with_ttl(timedelta(minutes=15))
         .to_jwt()
     )
 

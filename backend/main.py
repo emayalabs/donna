@@ -91,7 +91,10 @@ async def unhandled_handler(request: Request, exc: Exception):
     logger.exception("Unhandled error")
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"message": "Something went wrong. Please try again."},
+        content={
+            "message": "Something went wrong. Please try again.",
+            "error": str(exc),
+        },
     )
 
 

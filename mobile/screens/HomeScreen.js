@@ -18,11 +18,14 @@ import {
   useRemoteParticipants,
   useTrackTranscription,
   useChat,
+  useConnectionState,
 } from "@livekit/react-native";
+import { ConnectionState } from "livekit-client";
 import { useApp } from "../context/AppContext";
 import ModeToggle from "../components/ModeToggle";
 import ChatPanel from "../components/ChatPanel";
 import WaveformVisualizer from "../components/WaveformVisualizer";
+import SpeakingAmbientWash from "../components/SpeakingAmbientWash";
 
 // Map LiveKit AgentState -> status pill copy.
 const STATE_LABEL = {
@@ -35,7 +38,7 @@ const STATE_LABEL = {
 };
 
 export default function HomeScreen() {
-  const { colors, setIsAISpeaking } = useApp();
+  const { colors } = useApp();
   const [mode, setMode] = useState("voice");
   const [draft, setDraft] = useState("");
   const [micOn, setMicOn] = useState(false);
@@ -44,6 +47,7 @@ export default function HomeScreen() {
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   const { state, agentTranscriptions } = useVoiceAssistant();
+  const connectionState = useConnectionState();
   const { localParticipant, isMicrophoneEnabled, microphoneTrack } =
     useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
@@ -104,8 +108,14 @@ export default function HomeScreen() {
 
   // Sync mode → participant attribute (tells the backend) and mic state.
   // Mic is never auto-enabled — user must tap the button. Only auto-disable on chat.
+  // Gate on LiveKit room connection (not agent state) so the signal channel is ready.
   useEffect(() => {
-    if (!localParticipant || state === "disconnected") return;
+    if (
+      !localParticipant ||
+      connectionState !== ConnectionState.Connected
+    ) {
+      return;
+    }
     localParticipant
       .setAttributes({ inputMode: mode })
       .catch((e) => console.warn("[Donna] setAttributes failed:", e));
@@ -113,7 +123,7 @@ export default function HomeScreen() {
     if (mode === "chat") {
       setMicOn(false);
     }
-  }, [localParticipant, mode, state]);
+  }, [localParticipant, mode, connectionState]);
 
   // Single source of truth for mic intent: keep the real mic mirroring
   // `micOn`, re-asserting on reconnect/re-publish so it can never drift live.
@@ -131,14 +141,6 @@ export default function HomeScreen() {
       });
     });
   }, [mode, remoteParticipants]);
-
-  // Sync AI speaking state to context so TabBar can read it.
-  useEffect(() => {
-    setIsAISpeaking(state === "speaking");
-  }, [state, setIsAISpeaking]);
-
-  // Clear on unmount to avoid stale glow.
-  useEffect(() => () => setIsAISpeaking(false), []);
 
   // Pulse the orb only while Donna is speaking.
   useEffect(() => {
@@ -207,13 +209,19 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.base100 }]}>
-      <View style={styles.toggleRow}>
-        <ModeToggle value={mode} onChange={setMode} />
-      </View>
+      {mode === "voice" && (
+        <SpeakingAmbientWash active={isSpeaking} color={colors.primary} />
 
-      {mode === "voice" ? (
-        <>
-          <View style={styles.voiceHeader}>
+      )}
+
+      <View style={styles.foreground}>
+        <View style={styles.toggleRow}>
+          <ModeToggle value={mode} onChange={setMode} />
+        </View>
+
+        {mode === "voice" ? (
+          <>
+            <View style={styles.voiceHeader}>
             <View style={styles.orbContainer}>
               <Animated.View
                 style={[
@@ -351,6 +359,7 @@ export default function HomeScreen() {
           </View>
         </KeyboardAvoidingView>
       )}
+      </View>
     </View>
   );
 }
@@ -358,6 +367,10 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  foreground: {
+    flex: 1,
+    zIndex: 1,
   },
   toggleRow: {
     paddingTop: 16,

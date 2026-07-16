@@ -31,7 +31,6 @@ const themePalettes = {
 
 export function AppProvider({ children }) {
   const [themeName, setThemeName] = useState('dark'); // Donna default brand is dark
-  const [isAISpeaking, setIsAISpeaking] = useState(false);
   const [user, setUser] = useState({
     name: 'Elena Maya',
     email: 'elena@emayalabs.com',
@@ -57,8 +56,6 @@ export function AppProvider({ children }) {
         toggleTheme,
         user,
         updateUserInfo,
-        isAISpeaking,
-        setIsAISpeaking,
       }}
     >
       {children}

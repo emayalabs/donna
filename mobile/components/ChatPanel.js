@@ -10,6 +10,16 @@ import MessageBubble from './MessageBubble';
 export default function ChatPanel({ messages, contentContainerStyle }) {
   const { colors } = useApp();
   const listRef = useRef(null);
+  const scrollRafPending = useRef(false);
+
+  const scrollToEnd = (animated) => {
+    if (scrollRafPending.current) return;
+    scrollRafPending.current = true;
+    requestAnimationFrame(() => {
+      scrollRafPending.current = false;
+      listRef.current?.scrollToEnd({ animated });
+    });
+  };
 
   if (!messages.length) {
     return (
@@ -31,8 +41,10 @@ export default function ChatPanel({ messages, contentContainerStyle }) {
       )}
       contentContainerStyle={[styles.content, contentContainerStyle]}
       showsVerticalScrollIndicator={false}
-      onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-      onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
+      onContentSizeChange={() =>
+        scrollToEnd(messages[messages.length - 1]?.isFinal !== false)
+      }
+      onLayout={() => scrollToEnd(false)}
     />
   );
 }

@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:3000"
     allowed_hosts: str = "*"
     waitlist_rate_limit: str = "5/minute"
+    voice_token_rate_limit: str = "10/minute"
 
     # LiveKit server
     livekit_url: str = "ws://livekit:7880"

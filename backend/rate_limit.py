@@ -17,4 +17,8 @@ def waitlist_rate_limit() -> str:
     return get_settings().waitlist_rate_limit
 
 
+def voice_token_rate_limit() -> str:
+    return get_settings().voice_token_rate_limit
+
+
 limiter = Limiter(key_func=client_ip, headers_enabled=True)
